@@ -95,6 +95,11 @@ export function createCalls<Data>(options: CallsOptions<Data>): Calls {
     tail = settled(result);
     return result;
   };
+  const afterWrites = <T>(work: () => Promise<T>): Promise<T> => {
+    const result = tail.then(work);
+    tail = settled(result);
+    return result;
+  };
 
   const move = (record: CallRecord, event: CallEvent) => {
     record.state = next(CALL_MACHINE, record.state, event);
@@ -192,7 +197,7 @@ export function createCalls<Data>(options: CallsOptions<Data>): Calls {
           });
     if (effect === "read") {
       const outcome = finish(await shared(run));
-      await exclusive(() => store.put(record));
+      await afterWrites(() => store.put(record));
       return outcome;
     }
     return exclusive(async () => {
@@ -223,7 +228,7 @@ export function createCalls<Data>(options: CallsOptions<Data>): Calls {
         failed(record, error);
         result = record;
       }
-      await exclusive(() => store.put(result));
+      await afterWrites(() => store.put(result));
       return result.outcome as Outcome;
     }
     return exclusive(async () => {
