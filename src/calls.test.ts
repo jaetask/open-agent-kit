@@ -23,7 +23,7 @@ function timed() {
       output: z.null(),
       run: async ({ tag }) => {
         log.push(`start ${tag}`);
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise((resolve) => setTimeout(resolve, tag === "slow" ? 60 : 5));
         log.push(`end ${tag}`);
         return null;
       },
@@ -55,6 +55,22 @@ test("read Calls run in parallel", async () => {
   const { log, calls, call } = timed();
   await Promise.all([calls.invoke(call("a", "read")), calls.invoke(call("b", "read"))]);
   assert.deepEqual(log, ["start a", "start b", "end a", "end b"]);
+});
+
+test("a quick read Call finishes while a slow read Call is still running", async () => {
+  const { log, calls, call } = timed();
+  const slow = calls.invoke(call("slow", "read")).then(() => log.push("done slow"));
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  await calls.invoke(call("quick", "read")).then(() => log.push("done quick"));
+  await slow;
+  assert.deepEqual(log, [
+    "start slow",
+    "start quick",
+    "end quick",
+    "done quick",
+    "end slow",
+    "done slow",
+  ]);
 });
 
 test("the same Call id invoked twice at once runs once", async () => {
